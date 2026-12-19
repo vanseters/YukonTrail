@@ -1,4 +1,4 @@
-// Native "open file" dialog used on first run (Windows and Linux; macOS lives in filepicker_mac.mm).
+// Native "open file" dialog used on first run (Windows and Linux; macOS lives in platform_mac.mm).
 #include <string>
 
 #include "host.h"
@@ -46,3 +46,9 @@ std::string pickFile(const std::string& title) {
 }
 }  // namespace host
 #endif
+
+namespace host {
+#ifndef __APPLE__
+bool setAppFileIcon(const uint32_t*, int, int) { return false; }  // macOS only (see platform_mac.mm)
+#endif
+}  // namespace host

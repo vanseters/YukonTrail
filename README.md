@@ -3,8 +3,13 @@
 **The Yukon Trail** (MECC, 1994) for modern **macOS (Apple Silicon)** and **Windows 10/11**, built by
 reverse-engineering the original 16-bit Windows 3.1 release.
 
-The port contains **no game content**. It plays the game from **your own copy of the original CD**, which it reads
-straight from a disc image (`YUKONCD.ISO`, or a `.cue`/`.bin` pair).
+![The Seattle wharf in The Yukon Trail, running in the port](docs/screenshot.jpg)
+
+*The Seattle wharf, running in the port. Game artwork © 1994 MECC.*
+
+**You need your own CD.** Apart from the screenshot above, nothing from the game is included in this repository or
+in the downloads. On first launch the app asks for an image of your disc (`YUKONCD.ISO`, or a `.cue`/`.bin` pair)
+and copies the game files out of it.
 
 ## Play it
 
@@ -35,11 +40,13 @@ not because anything is wrong with them.
 ### First launch: import your CD
 
 The game asks for your disc image once. Click **Choose CD image…** and select **`YUKONCD.ISO`** (or the `.cue` file).
-You can also drag the file onto the window. If the image is in your Downloads, Desktop or Documents folder, or next
-to the app, it's found automatically. The game copies the files it needs (about 90 MB) and starts.
+You can also drag the file onto the window. The game copies the files it needs (about 90 MB) and starts.
 
 After that the disc image is no longer needed. Updating to a new version keeps your imported data, settings, high
 scores and saved games.
+
+The app has no artwork of its own. Once the files are imported, it uses the game's pick-and-shovel icon from your
+disc for its window, the Dock and the taskbar. On the Mac it also gives **The Yukon Trail.app** that icon in Finder.
 
 ## Playing
 
@@ -52,7 +59,7 @@ A few things worth knowing:
 * **Saved games** (*File → Save Game*) and exported journals (*File → Save Journal…*) go into the game's own folder
   (below), like on the original.
 * **Management** menu (settings for teachers and parents, such as turning off wagering or the card game):
-  *Enable Management…* asks for a password. The default is `MECC`, as set by the original installer.
+  *Enable Management…* asks for a password. The default is `MECC`.
 * **Help → Help Contents** opens the original help file in a built-in viewer.
 
 ### Where your data lives
@@ -72,7 +79,8 @@ The imported game files, settings (`C/WINDOWS/YUKON.INI`, which includes the hig
   keep both files in the same folder.
 * **Start over / re-import the CD:** quit the game and delete the folder above (back up your `.GAM` files first if
   you want to keep them), then launch the game again.
-* **Other problems:** open an issue on this repository and attach `yukon.log` from the folder above.
+* **Other problems:** [report it here](https://github.com/vanseters/YukonTrail/issues/new/choose). The form asks for
+  `yukon.log` from the folder above. Please don't attach game files, disc images or saved games.
 
 ## How it works
 
@@ -127,12 +135,14 @@ Command-line options:
 | `--data <folder>` | keep the imported game, settings and saves in this folder instead of the default |
 | `--scale <n>` | initial window scale |
 
-Developer options: `--headless` (no window or sound), `--script <file>` (scripted input: `click x y`, `rclick`, `move`,
-`key`, `type`, `menu "File/Save"`, `shot file.ppm`, `tree`, `quit`), `--frames <dir>`, `--frame-every <ms>`,
-`--max-ms <ms>`, `--timescale <x>`, `--trace`, `--trace-api <Name,Name,…>`.
+For testing and bug reports: `--headless` (no window or sound), `--script <file>` (scripted input, one
+`<milliseconds> <command>` per line: `click x y`, `rclick x y`, `move x y`, `key <vk>`, `type <text>`,
+`menu File/Save Game`, `shot file.ppm`, `tree`, `quit`), `--max-ms <ms>`, `--timescale <x>` (run the clock faster),
+`--trace` and `--trace-api <Name,Name,…>` (log Windows calls to `yukon.log`).
 
-Every push is built for macOS, Windows and Linux by GitHub Actions (`.github/workflows/build.yml`); pushes to `main`
-also update the [download page](https://github.com/vanseters/YukonTrail/releases/latest).
+Every push is built for macOS, Windows and Linux by GitHub Actions (`.github/workflows/build.yml`). To publish a
+release, raise the version in `CMakeLists.txt` and add a section for it to `CHANGELOG.md` in the same push: the build
+then creates release `vX.Y.Z` with the Mac and Windows downloads. Pushes that only change documentation aren't built.
 
 ### Repository layout
 
@@ -144,10 +154,11 @@ src/        the 16-bit Windows runtime and platform layer (C++17, SDL2, FreeType
   menu.cpp    menus                          controls.cpp, dialog.cpp  dialogs, COMMDLG
   mmsystem.cpp waveOut sound                 winhelp.cpp help files and viewer
   importer.cpp, welcome.cpp  CD import and first-run screen
-res/        Windows resources, macOS Info.plist
+  gameicon.cpp  the game's icon from your disc   platform*.cpp/.mm  file picker, Finder icon
+res/        Windows resources (version from CMakeLists.txt), macOS Info.plist
 fonts/      open-licensed UI fonts (SIL OFL 1.1, see fonts/LICENSE-OFL.txt)
 tools/      yres.py (YUKONRES archive lister), cbmp.py (reference image decoder)
-docs/       REVERSE_ENGINEERING.md
+docs/       REVERSE_ENGINEERING.md, screenshot.jpg
 ```
 
 ## License and legal
@@ -157,5 +168,5 @@ SDL2 is used under the zlib license and FreeType under the FreeType License. The
 renamed subsets of the Liberation fonts, under the SIL Open Font License 1.1.
 
 This is an unofficial fan project. It is not affiliated with or endorsed by MECC, The Learning Company, or any current
-rights holder. *The Yukon Trail* is a trademark of its respective owner. The repository and downloads contain no
-original game files; you need your own copy of the game to play.
+rights holder. *The Yukon Trail* is a trademark of its respective owner. Apart from the screenshot in `docs/`, the
+repository and downloads contain no original game material; you need your own copy of the game to play.

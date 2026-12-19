@@ -460,13 +460,6 @@ void CPU::step() {
     }
     icount++;
     startEip = eip;
-    if (dbgCount > 0 && (dbgSel == 0xffff || s[CS].sel == dbgSel) && eip >= dbgLo && eip < dbgHi && dbgCount > 0 && log) {
-        dbgCount--;
-        char b[200];
-        snprintf(b, sizeof b, "T %04X:%04X AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X SP=%04X DS=%04X ES=%04X FL=%04X",
-                 s[CS].sel, (unsigned)eip, ax(), bx(), cx(), dx(), si(), di(), bp(), sp(), s[DS].sel, s[ES].sel, (unsigned)(flags & 0xffff));
-        log(b);
-    }
     segov = -1;
     op32 = ad32 = false;
     rep = 0;

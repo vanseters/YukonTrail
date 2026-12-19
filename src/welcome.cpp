@@ -1,8 +1,5 @@
 // First-run screen: asks for the CD image and imports it.
-#include <SDL.h>
-
 #include <algorithm>
-#include <filesystem>
 #include <thread>
 #include <atomic>
 
@@ -10,39 +7,9 @@
 #include "importer.h"
 #include "win16.h"
 
-namespace fs = std::filesystem;
-
 namespace w16 {
 
 void present();
-
-static std::vector<std::string> candidateImages() {
-    std::vector<std::string> dirs;
-    if (char* b = SDL_GetBasePath()) {
-        dirs.push_back(b);
-        fs::path p(b);
-        // macOS: also look next to the .app bundle
-        for (int i = 0; i < 3 && p.has_parent_path(); i++) { p = p.parent_path(); dirs.push_back(p.string()); }
-        SDL_free(b);
-    }
-    const char* home = getenv("HOME");
-#ifdef _WIN32
-    if (!home) home = getenv("USERPROFILE");
-#endif
-    if (home) for (const char* sub : {"Downloads", "Desktop", "Documents"}) dirs.push_back(std::string(home) + "/" + sub);
-    std::vector<std::string> out;
-    for (auto& d : dirs) {
-        std::error_code ec;
-        for (auto& e : fs::directory_iterator(d, ec)) {
-            std::string n = e.path().filename().string();
-            std::string l = n;
-            for (auto& c : l) c = (char)tolower((unsigned char)c);
-            if (l.find("yukon") == std::string::npos) continue;
-            if (l.size() > 4 && (l.substr(l.size() - 4) == ".iso" || l.substr(l.size() - 4) == ".cue")) out.push_back(e.path().string());
-        }
-    }
-    return out;
-}
 
 static void drawCentered(int y, const std::string& s, uint8_t color, FontInst* f) {
     int w = f->textWidth(s);
@@ -106,12 +73,6 @@ static void drawScreen(const std::string& status, float progress, bool busy, con
     drawCentered(440, "The Yukon Trail (C) 1994 MECC. This program needs your own copy of the CD.", C_SKYBLUE, body.get());
 }
 
-void writeScreenshot(const std::string& path);
-void welcomeShot(const std::string& path) {
-    drawScreen("", 0, false, Rect(220, 220, 420, 252), false);
-    writeScreenshot(path);
-}
-
 bool runWelcome(const std::string& dataDir, std::string& error) {
     g_sys.cursor = 0;
     Rect button(220, 220, 420, 252);
@@ -136,12 +97,6 @@ bool runWelcome(const std::string& dataDir, std::string& error) {
         if (!ok) status = err;
         return ok;
     };
-    // auto-detect
-    for (auto& c : candidateImages()) {
-        status = "Found " + fs::path(c).filename().string();
-        if (doImport(c)) return true;
-    }
-    status.clear();
     bool hover = false;
     for (;;) {
         host::Event ev;

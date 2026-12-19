@@ -95,8 +95,6 @@ public:
     bool halted = false;
     std::string fault;         // set on fatal emulation error
     uint64_t icount = 0;
-    uint16_t dbgSel = 0, dbgLo = 0, dbgHi = 0;  // instruction trace range
-    int dbgCount = 0;
     int depth = 0;
 
     // register helpers

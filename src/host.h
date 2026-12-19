@@ -45,5 +45,7 @@ void audioSetVolume(float l, float r);
 void errorBox(const std::string& title, const std::string& msg);
 // native file picker for the CD image; returns empty if cancelled
 std::string pickFile(const std::string& title);
+// macOS: gives the .app this icon in Finder, like pasting an icon in Get Info (other platforms: does nothing)
+bool setAppFileIcon(const uint32_t* argb, int w, int h);
 
 }  // namespace host

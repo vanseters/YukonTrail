@@ -8,10 +8,15 @@
 #include <sstream>
 
 #include "emu.h"
+#include "gameicon.h"
 #include "host.h"
 #include "importer.h"
 #include "vfs.h"
 #include "win16.h"
+
+#ifndef YT_VERSION
+#define YT_VERSION "dev"
+#endif
 
 namespace fs = std::filesystem;
 using namespace w16;
@@ -23,38 +28,23 @@ void setLogFile(FILE* f);
 void writeScreenshot(const std::string& path);
 bool runWelcome(const std::string& dataDir, std::string& error);
 Wnd* mainAppWindow();
-void welcomeShot(const std::string& path);
 }  // namespace w16
 
 static std::string g_dataDir;
 
-// Sets the window icon from the game's own YUKON.ICO (16-colour Windows icon).
-static void loadWindowIcon(const std::string& path) {
-    std::ifstream f(path, std::ios::binary);
-    std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), {});
-    if (d.size() < 6 + 16) return;
-    auto r16 = [&](size_t o) { return (uint32_t)(d[o] | (d[o + 1] << 8)); };
-    auto r32 = [&](size_t o) { return r16(o) | (r16(o + 2) << 16); };
-    uint32_t off = r32(6 + 12);
-    if (off + 40 > d.size()) return;
-    int w = (int)r32(off + 4), h = (int)r32(off + 8) / 2, bpp = (int)r16(off + 14);
-    if (w <= 0 || h <= 0 || w > 256 || h > 256 || (bpp != 4 && bpp != 8 && bpp != 1)) return;
-    int nc = 1 << bpp;
-    size_t pal = off + r32(off), xr = pal + 4 * nc;
-    int xs = ((w * bpp + 31) / 32) * 4, as = ((w + 31) / 32) * 4;
-    size_t an = xr + (size_t)xs * h;
-    if (an + (size_t)as * h > d.size()) return;
-    std::vector<uint32_t> px((size_t)w * h);
-    for (int y = 0; y < h; y++)
-        for (int x = 0; x < w; x++) {
-            int sy = h - 1 - y;
-            int v = bpp == 4 ? ((d[xr + sy * xs + x / 2] >> ((x & 1) ? 0 : 4)) & 15)
-                  : bpp == 8 ? d[xr + sy * xs + x] : ((d[xr + sy * xs + x / 8] >> (7 - (x & 7))) & 1);
-            bool transparent = (d[an + sy * as + x / 8] >> (7 - (x & 7))) & 1;
-            size_t c = pal + 4 * v;
-            px[y * w + x] = transparent ? 0 : (0xff000000u | (d[c + 2] << 16) | (d[c + 1] << 8) | d[c]);
-        }
-    host::setIcon(px.data(), w, h);
+// The game's own icon from the imported files: window and taskbar on Windows/Linux; on the Mac the Dock while
+// running and the .app's icon in Finder (set once per copy of the app).
+static void applyGameIcon(const std::string& icoPath) {
+    Icon icon;
+    if (!loadGameIcon(icoPath, icon)) return;
+#ifdef __APPLE__
+    Icon tile = macTile(icon);
+    host::setIcon(tile.argb.data(), tile.w, tile.h);
+    host::setAppFileIcon(tile.argb.data(), tile.w, tile.h);
+#else
+    Icon big = scaleIcon(icon, 2);  // Windows picks 16/32/48 px from this
+    host::setIcon(big.argb.data(), big.w, big.h);
+#endif
 }
 
 namespace w16 { void composeFrame(std::vector<uint32_t>& rgba); }
@@ -78,9 +68,8 @@ struct ScriptStep {
 
 int main(int argc, char** argv) {
     bool headless = false;
-    std::string importPath, framesDir, scriptPath;
+    std::string importPath, scriptPath;
     int scale = 0;
-    int frameEvery = 1000;
     uint32_t maxMs = 0;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
@@ -93,8 +82,6 @@ int main(int argc, char** argv) {
         }
         else if (a == "--data" && i + 1 < argc) g_dataDir = argv[++i];
         else if (a == "--import" && i + 1 < argc) importPath = argv[++i];
-        else if (a == "--frames" && i + 1 < argc) framesDir = argv[++i];
-        else if (a == "--frame-every" && i + 1 < argc) frameEvery = atoi(argv[++i]);
         else if (a == "--script" && i + 1 < argc) scriptPath = argv[++i];
         else if (a == "--scale" && i + 1 < argc) scale = atoi(argv[++i]);
         else if (a == "--max-ms" && i + 1 < argc) maxMs = (uint32_t)atoi(argv[++i]);
@@ -120,10 +107,6 @@ int main(int argc, char** argv) {
 
     fontInit("");
     setStaticColors();
-    if (const char* ws = getenv("YUKON_WELCOME_SHOT")) {  // developer: render the first-run screen to a file
-        welcomeShot(ws);
-        return 0;
-    }
 
     // first-run import of the CD image
     if (!importPath.empty()) {
@@ -145,7 +128,7 @@ int main(int argc, char** argv) {
     g_vfs.curDir['C'] = "\\MECC\\YUKON";
 
     fontInit(g_vfs.toHost("C:\\MECC\\YUKON\\YUF_____.TTF"));
-    loadWindowIcon(g_vfs.toHost("C:\\MECC\\YUKON\\YUKON.ICO"));
+    applyGameIcon(g_vfs.toHost("C:\\MECC\\YUKON\\YUKON.ICO"));
 
     Emu emu;
     registerKernel(emu);
@@ -159,12 +142,15 @@ int main(int argc, char** argv) {
 
     std::ifstream ef(g_vfs.toHost("C:\\MECC\\YUKON\\YUKON.EXE"), std::ios::binary);
     std::vector<uint8_t> image((std::istreambuf_iterator<char>(ef)), {});
+    uint32_t fnv = 2166136261u;  // identifies the game build in bug reports
+    for (uint8_t c : image) fnv = (fnv ^ c) * 16777619u;
+    logf("The Yukon Trail port %s; YUKON.EXE %zu bytes, FNV-1a %08x", YT_VERSION, image.size(), fnv);
     if (image.empty() || !emu.loadNE(image, "C:\\MECC\\YUKON\\YUKON.EXE")) {
         host::errorBox("The Yukon Trail", "YUKON.EXE could not be loaded. Try importing the CD image again.");
         return 1;
     }
 
-    // headless scripting / frame capture
+    // headless scripting (testing): see README "Building from source"
     std::vector<ScriptStep> script;
     if (!scriptPath.empty()) {
         std::ifstream sf(scriptPath);
@@ -181,8 +167,6 @@ int main(int argc, char** argv) {
         }
     }
     size_t scriptPos = 0;
-    uint32_t nextFrame = 0;
-    int frameNo = 0;
     emu.idleHook = [&]() {
         uint32_t t = nowMs();
         while (scriptPos < script.size() && script[scriptPos].t <= t) {
@@ -207,8 +191,8 @@ int main(int argc, char** argv) {
                     host::Event tx; tx.type = host::Event::Text; tx.text = std::string(1, c); host::inject(tx);
                     ev.type = host::Event::KeyUp; host::inject(ev);
                 }
-            } else if (st.cmd == "shot" && !framesDir.empty()) {
-                writePPM(framesDir + "/" + st.s + ".ppm");
+            } else if (st.cmd == "shot") {  // "shot file.ppm"
+                writePPM(st.s);
             } else if (st.cmd == "menu") {
                 // "menu Help/Help Contents" - chooses a menu command by name
                 Wnd* mw = mainAppWindow();
@@ -247,35 +231,18 @@ int main(int argc, char** argv) {
                 emu.quit = true;
             }
         }
-        if (!framesDir.empty() && frameEvery > 0 && t >= nextFrame) {
-            char name[64];
-            snprintf(name, sizeof name, "/f%04d.ppm", frameNo++);
-            writePPM(framesDir + name);
-            nextFrame = t + (uint32_t)frameEvery;
-        }
         if (maxMs && t > maxMs) emu.quit = true;
     };
 
-    if (const char* tr = getenv("YUKON_TRACE")) {
-        unsigned sel, lo, hi, n = 2000;
-        if (sscanf(tr, "%x:%x-%x:%u", &sel, &lo, &hi, &n) >= 3) {
-            emu.cpu->dbgSel = (uint16_t)sel; emu.cpu->dbgLo = (uint16_t)lo; emu.cpu->dbgHi = (uint16_t)hi; emu.cpu->dbgCount = (int)n;
-        }
-    }
-    uint32_t quitAt = 0;
-    emu.cpu->periodic = [&]() {
-        uint32_t t = nowMs();
-        if (maxMs && t > maxMs + 3000) {
+    emu.cpu->periodic = [&]() {  // --max-ms: stop a headless run even if the game is busy
+        if (maxMs && nowMs() > maxMs + 3000) {
             logf("watchdog: still running at %s, stopping", emu.cpu->where().c_str());
             emu.cpu->halted = true;
         }
-        if (emu.quit && !quitAt) quitAt = t;
-        (void)quitAt;
     };
     emu.cpu->run();
     if (!emu.cpu->fault.empty() && !emu.quit) {
         logf("emulation stopped: %s", emu.cpu->fault.c_str());
-        if (!framesDir.empty()) writePPM(framesDir + "/fault.ppm");
         host::errorBox("The Yukon Trail", "The game stopped unexpectedly:\n" + emu.cpu->fault +
                                               "\n\nDetails are in yukon.log in:\n" + g_dataDir);
     }

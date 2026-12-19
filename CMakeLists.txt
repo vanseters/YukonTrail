@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(YukonTrail VERSION 1.0.0 LANGUAGES C CXX)
+project(YukonTrail VERSION 1.0.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,13 +31,14 @@ if(WIN32)
   if(MSVC)
     set(YT_MANIFEST res/yukontrail.manifest)
   endif()
-  add_executable(YukonTrail WIN32 ${YT_SOURCES} res/yukontrail.rc ${YT_MANIFEST})
+  configure_file(res/yukontrail.rc.in ${CMAKE_CURRENT_BINARY_DIR}/yukontrail.rc @ONLY)
+  add_executable(YukonTrail WIN32 ${YT_SOURCES} ${CMAKE_CURRENT_BINARY_DIR}/yukontrail.rc ${YT_MANIFEST})
   target_link_libraries(YukonTrail PRIVATE comdlg32)
 elseif(APPLE)
   # Objective-C++ file picker compiled in C++ mode with -x objective-c++ (enable_language(OBJCXX) would
   # leak C++ flags onto SDL's Objective-C sources).
-  set_source_files_properties(src/filepicker_mac.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")
-  add_executable(YukonTrail MACOSX_BUNDLE ${YT_SOURCES} src/filepicker_mac.mm)
+  set_source_files_properties(src/platform_mac.mm PROPERTIES LANGUAGE CXX COMPILE_OPTIONS "-xobjective-c++")
+  add_executable(YukonTrail MACOSX_BUNDLE ${YT_SOURCES} src/platform_mac.mm)
   target_link_libraries(YukonTrail PRIVATE "-framework AppKit")
   set_target_properties(YukonTrail PROPERTIES
     OUTPUT_NAME "YukonTrail"
@@ -49,6 +50,7 @@ else()
   add_executable(YukonTrail ${YT_SOURCES})
 endif()
 target_include_directories(YukonTrail PRIVATE src)
+target_compile_definitions(YukonTrail PRIVATE YT_VERSION="${PROJECT_VERSION}")
 
 # ------------------------------------------------------------------ dependencies
 include(FetchContent)

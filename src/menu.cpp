@@ -263,7 +263,7 @@ bool menuMouse(int type, int x, int y) {
     if (bar && br.contains(x, y)) {
         for (size_t i = 0; i < bar->items.size(); i++) {
             if (bar->items[i].rc.offset(br.l, br.t).contains(x, y)) {
-                if ((int)i != g_sys.menuOpen && (type == 0 && g_sys.menuOpen >= 0 || type == 1)) openItem(w, (int)i);
+                if ((int)i != g_sys.menuOpen && ((type == 0 && g_sys.menuOpen >= 0) || type == 1)) openItem(w, (int)i);
                 else if (type == 1 && (int)i == g_sys.menuOpen) { menuEnd(); }
                 return true;
             }
